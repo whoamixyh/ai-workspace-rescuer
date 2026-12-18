@@ -16,7 +16,6 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scanner import APP_NAMES, is_external, run_scan, scan_caches, _norm  # noqa: E402
-import scanner as _scanner  # noqa: E402
 
 BASE = Path(os.path.dirname(os.path.abspath(__file__)))
 CONF_FILE = BASE / "config.json"
@@ -29,9 +28,6 @@ _state = {"scanning": False, "progress": "", "result": None, "error": None}
 DEFAULT_CONF = {
     "sources": ["workbuddy", "qwenwork", "dumate", "dsh", "doubao"],
     "custom_dirs": [],
-    # 手动追加的"软件自家工作区根"，例如你把 WorkBuddy 工作区放到了 E:\WorkBuddy：
-    # "managed_roots_extra": {"workbuddy": ["E:\\WorkBuddy"]}
-    "managed_roots_extra": {},
 }
 
 
@@ -56,8 +52,6 @@ def do_scan(sources, custom_dirs):
         if _state["scanning"]:
             return False
         _state.update(scanning=True, progress="准备扫描…", error=None)
-    # 注入用户手工登记的“自家工作区根”
-    _scanner.EXTRA_ROOTS = load_conf().get("managed_roots_extra", {}) or {}
 
     def prog(msg):
         _state["progress"] = msg
@@ -373,8 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(open_in_explorer(body.get("path", "")))
         elif u.path == "/api/config":
             conf = load_conf()
-            conf.update({k: v for k, v in body.items()
-                         if k in ("sources", "custom_dirs", "managed_roots_extra")})
+            conf.update({k: v for k, v in body.items() if k in ("sources", "custom_dirs")})
             save_conf(conf)
             self._json({"ok": True, "conf": conf})
         elif u.path == "/api/selection":
@@ -386,9 +379,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    _scanner.EXTRA_ROOTS = load_conf().get("managed_roots_extra", {}) or {}
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError as e:
+        print(f"❌ 端口 {port} 已被占用：可能已有一个实例在运行（或残留了旧进程）。")
+        print("   处理办法：关闭另一个服务窗口后重试；或用其他端口：python server.py 8767")
+        print(f"   原始错误: {e}")
+        sys.exit(1)
     url = f"http://127.0.0.1:{port}"
     print(f"AI 任务管家已启动: {url}")
     print(f"备份目录: {BACKUP_ROOT}\n回收区: {QUARANTINE}")
