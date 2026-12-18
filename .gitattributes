@@ -1,0 +1,2 @@
+start.bat text=auto eol=crlf
+*.bat eol=crlf

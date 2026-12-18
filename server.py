@@ -136,20 +136,20 @@ def delete_task(path):
     """删除目录：优先系统回收站（快、可还原、不受沙箱 rmtree 拦截）。"""
     src = Path(path)
     if not src.is_dir():
-        return {"ok": False, "msg": "目录不存在（可能已删除）"}
+        return {"path": path, "ok": False, "msg": "目录不存在（可能已删除）"}
     try:
         from winrecycle import to_recycle
         code, _ = to_recycle([str(src)])
         if code == 0:
-            return {"ok": True, "mode": "recycle-bin"}
+            return {"path": path, "ok": True, "mode": "recycle-bin"}
     except Exception:
         pass
     # 兜底：直接删除
     try:
         shutil.rmtree(src)
-        return {"ok": True, "mode": "rmtree"}
+        return {"path": path, "ok": True, "mode": "rmtree"}
     except OSError as e:
-        return {"ok": False, "msg": f"删除失败: {e}"}
+        return {"path": path, "ok": False, "msg": f"删除失败: {e}"}
 
 
 def delete_batch(tasks, allow_external=False):
@@ -185,6 +185,7 @@ def delete_batch(tasks, allow_external=False):
             for p in left:
                 results[p] = {"path": p, "ok": True, "mode": "recycle-bin-batch", "ms": batch_ms // len(left)}
         else:
+            print(f"[delete] 批量回收返回 code={code}，转逐个兜底", flush=True)
             # 批量失败 → 并行逐个回收，rmtree 兜底
             from concurrent.futures import ThreadPoolExecutor
             t1 = time.perf_counter()
@@ -202,7 +203,7 @@ def delete_batch(tasks, allow_external=False):
     total_ms = int((time.perf_counter() - t_all) * 1000)
     line = (f"[delete-perf] {time.strftime('%H:%M:%S')} 共{len(paths)}项 现存{len(existing)}项 "
             f"总计{total_ms}ms " + " | ".join(
-                f"{Path(r['path']).name}:{r.get('ms', '-')}ms/{r.get('mode', r.get('msg', ''))[:14]}"
+                f"{Path(str(r.get('path', ''))).name}:{r.get('ms', '-')}ms/{str(r.get('mode', r.get('msg', '')))[:14]}"
                 for r in out[:60]))
     print(line, flush=True)
     try:

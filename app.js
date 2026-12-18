@@ -344,8 +344,8 @@ $("#btnDeleteSel").addEventListener("click", async () => {
   try { r = await post("/api/delete", { tasks }); }
   catch (e) {
     bd.disabled = false; bd.textContent = "❌ 删除(回收站)";
-    showResult("删除请求失败", "服务端无响应或超时：\n" + e.message +
-      "\n\n常见原因：服务由受管会话启动时被安全沙箱挂起删除。请关闭服务窗口后用「启动-AI任务管家.bat」重启，再试。");
+    showResult("删除请求失败", "服务端无响应或连接中断：\n" + e.message +
+      "\n\n请关闭服务黑窗口，重新双击「启动-AI任务管家.bat」后再试。\n（若目录正被 AI 软件占用/锁定，请先退出该软件）");
     return;
   }
   finally { bd.disabled = false; bd.textContent = "❌ 删除(回收站)"; }
@@ -568,7 +568,7 @@ $("#btnCleanSel").addEventListener("click", async () => {
     r = await post("/api/delete", { tasks: sel.map(i => ({ path: i.path, app: "__cache__", level: i.level })) });
   } catch (e) {
     bd.disabled = false; bd.textContent = "🧹 清理所选";
-    showResult("清理请求失败", "服务端无响应或超时：\n" + e.message + "\n\n请通过「启动-AI任务管家.bat」重启服务后再试。");
+    showResult("清理请求失败", "服务端无响应或连接中断：\n" + e.message + "\n\n请重启「启动-AI任务管家.bat」后再试（清理前建议先退出对应 AI 软件）。");
     return;
   } finally { bd.disabled = false; bd.textContent = "🧹 清理所选"; }
   const okN = r.results.filter(x => x.ok).length;
