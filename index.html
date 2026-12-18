@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 任务管家</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+<header>
+  <div class="brand">
+    <span class="logo">🗂️</span>
+    <div>
+      <h1>AI 任务管家</h1>
+      <p class="sub">本地 AI 软件任务目录 · 扫描 / 提取标题 / 备份 / 清理</p>
+    </div>
+  </div>
+  <div class="head-actions">
+    <button id="btnScan" class="primary">⚡ 一键扫描任务</button>
+    <button id="btnCacheScan" class="primary ghost-primary">🧹 缓存体检</button>
+    <button id="btnCustom" class="ghost">➕ 指定目录</button>
+  </div>
+</header>
+
+<div id="progress" class="progress hidden"><span class="spinner"></span><span id="progressText"></span></div>
+
+<nav class="tabs">
+  <button id="tabTask" class="tab on">📋 任务目录</button>
+  <button id="tabCache" class="tab">🧹 缓存体检</button>
+  <span class="tab-hint" id="cacheHint"></span>
+</nav>
+
+<section class="chips" id="sourceChips">
+  <label class="chip"><input type="checkbox" data-src="workbuddy" checked> WorkBuddy</label>
+  <label class="chip"><input type="checkbox" data-src="qwenwork" checked> 千问办公</label>
+  <label class="chip"><input type="checkbox" data-src="dumate" checked> 百度搭子</label>
+  <label class="chip"><input type="checkbox" data-src="dsh" checked> DSH</label>
+  <label class="chip"><input type="checkbox" data-src="doubao" checked> 豆包PC</label>
+  <span class="chip-sep"></span>
+  <span class="chip-info" id="customCount"></span>
+</section>
+
+<section class="stats" id="stats"></section>
+
+<section class="toolbar" id="taskToolbar">
+  <input id="search" type="search" placeholder="🔍 搜索标题 / 路径…">
+  <div class="filters" id="filters">
+    <button class="fbtn on" data-f="all">全部</button>
+    <button class="fbtn" data-f="active">进行中</button>
+    <button class="fbtn warn" data-f="deleted_residual">已删对话·残留</button>
+    <button class="fbtn warn" data-f="orphan">未登记残留</button>
+    <button class="fbtn shield" data-f="user_project">🛡️自有项目</button>
+    <button class="fbtn" data-f="untitled">无标题</button>
+  </div>
+  <div class="bulk">
+    <button id="btnSelAll" class="ghost small">☑️ 全选残留</button>
+    <button id="btnBackupSel" class="ghost small">📦 备份所选</button>
+    <button id="btnRecycleSel" class="danger small">🗑️ 移入回收区</button>
+    <button id="btnDeleteSel" class="danger small">❌ 删除(回收站)</button>
+  </div>
+</section>
+
+<section class="toolbar hidden" id="cacheToolbar">
+  <input id="csearch" type="search" placeholder="🔍 搜索缓存名称 / 路径…">
+  <div class="filters" id="cfilters">
+    <button class="cbtn on" data-cf="all">全部</button>
+    <button class="cbtn ok" data-cf="orphan">👻 任务已删的残留</button>
+    <button class="cbtn ok" data-cf="safe">✅ 可安全清理</button>
+    <button class="cbtn warn" data-cf="caution">⚠️ 谨慎</button>
+    <button class="cbtn never" data-cf="never">⛔ 别碰</button>
+  </div>
+  <div class="bulk">
+    <button id="btnSelSafe" class="ghost small">☑️ 全选可清</button>
+    <button id="btnCleanSel" class="danger small">🧹 清理所选</button>
+  </div>
+</section>
+
+<div class="selbar" id="selbar">
+  <span id="selInfo">未选择任务</span>
+  <span class="sel-size" id="selSize"></span>
+  <span class="sel-actions">
+    <button id="btnClearSel" class="ghost small hidden">清除选择</button>
+  </span>
+</div>
+</div>
+
+<main id="list"></main>
+
+<footer>
+  <span id="footerInfo"></span>
+  <span class="hint">备份 → ~/AI任务备份 ｜ 回收区 → ~/AI任务回收区（可还原，不直接删除）</span>
+</footer>
+
+<dialog id="customDlg">
+  <h3>添加指定扫描目录</h3>
+  <p class="dlg-hint">每行一个目录路径，将扫描其中每个子文件夹作为一个任务；若目录本身无子文件夹，则整个目录作为一个任务。</p>
+  <textarea id="customInput" rows="5" placeholder="D:\项目\AI产出&#10;E:\下载\任务文件夹"></textarea>
+  <div class="dlg-list" id="customList"></div>
+  <div class="dlg-actions">
+    <button id="customSave" class="primary">保存</button>
+    <button id="customClose" class="ghost">关闭</button>
+  </div>
+</dialog>
+
+<dialog id="resultDlg">
+  <h3 id="resultTitle"></h3>
+  <pre id="resultBody"></pre>
+  <div class="dlg-actions"><button id="resultClose" class="ghost">关闭</button></div>
+</dialog>
+
+<dialog id="confirmDlg">
+  <h3 id="cfTitle"></h3>
+  <pre id="cfBody" class="cf-body"></pre>
+  <div class="cf-word hidden" id="cfWordWrap">
+    <label>请输入 <b id="cfWordHint"></b> 以确认：</label>
+    <input id="cfWord" autocomplete="off">
+  </div>
+  <div class="dlg-actions">
+    <button id="cfCancel" class="ghost">取消</button>
+    <button id="cfOk" class="danger">确认</button>
+  </div>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
