@@ -355,7 +355,8 @@ $("#btnDeleteSel").addEventListener("click", async () => {
       ? `✔ ${fmtMs(x.ms)} ${x.mode} ${x.path}`
       : `✘ ${x.path} — ${x.msg}`).join("\n") +
     (prot.length ? `\n\n🛡️ 已保护 ${prot.length} 个工作区外目录（未删除）。` : ""));
-  dropTasks(r.results.filter(x => x.ok).map(x => x.path));
+  // 「不存在」= 幽灵条目（早已删掉），同样从列表剪掉
+  dropTasks(r.results.filter(x => x.ok || (x.msg || "").includes("目录不存在")).map(x => x.path));
 });
 
 $("#btnBackupSel").addEventListener("click", async () => {

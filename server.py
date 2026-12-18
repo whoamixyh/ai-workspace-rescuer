@@ -149,7 +149,10 @@ def delete_task(path):
         shutil.rmtree(src)
         return {"path": path, "ok": True, "mode": "rmtree"}
     except OSError as e:
-        return {"path": path, "ok": False, "msg": f"删除失败: {e}"}
+        msg = f"删除失败: {e}"
+        if isinstance(e, OSError) and (getattr(e, "winerror", 0) == 32 or "另一个程序" in str(e)):
+            msg = "删除失败：目录内有文件正被占用（很可能是搭子还在运行/抓包会话未关）。请退出该 AI 软件后重试。"
+        return {"path": path, "ok": False, "msg": msg}
 
 
 def delete_batch(tasks, allow_external=False):
@@ -266,7 +269,12 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/result":
             with _lock:
                 if _state["result"]:
-                    self._json(_state["result"])
+                    # 读取时同步校验：目录已不存在的“幽灵条目”即时剔除
+                    res = _state["result"]
+                    alive = [t for t in res["tasks"] if os.path.isdir(t["path"])]
+                    if len(alive) != len(res["tasks"]):
+                        res["tasks"] = alive
+                    self._json(res)
                 else:
                     self._json({"tasks": [], "notes": [], "scanned_at": None})
         elif u.path == "/api/config":
