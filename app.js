@@ -13,7 +13,9 @@ const selCache = new Set();
 const unlockedDel = new Set();   // 本轮已解锁的工作区外目录（path小写）：解锁≠删除，需再点❌
 
 async function api(path, opts) {
-  const r = await fetch(path, opts);
+  const o = Object.assign({}, opts);
+  if (o.method === "POST") o.signal = AbortSignal.timeout(90000); // 防服务端挂起导致按钮永远卡死
+  const r = await fetch(path, o);
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -256,20 +258,26 @@ $("#list").addEventListener("click", async e => {
       danger: true,
     });
     if (!ok) return;
-    const r = await post("/api/delete", { tasks: [{ path: t.path, app: t.app }], allow_external: true });
+    let r;
+    try { r = await post("/api/delete", { tasks: [{ path: t.path, app: t.app }], allow_external: true }); }
+    catch (e) { toast("删除请求失败：" + e.message); return; }
     const one = r.results[0];
     toast(one.ok ? `已移入回收站（${fmtMs(r.total_ms)}）` : one.msg);
     if (one.ok) { unlockedDel.delete(t.path.toLowerCase()); dropTasks([t.path]); }
   } else if (btn.dataset.recycle) {
     const ok = await uiConfirm({ title: "移入回收区", body: "将该目录移入「AI任务回收区」（不删除，可还原）？\n\n" + btn.dataset.recycle });
     if (!ok) return;
-    const r = await post("/api/recycle", { tasks: [{ path: btn.dataset.recycle, app: "" }] });
+    let r;
+    try { r = await post("/api/recycle", { tasks: [{ path: btn.dataset.recycle, app: "" }] }); }
+    catch (e) { toast("请求失败：" + e.message); return; }
     toast(r.results[0].ok ? "已移入回收区" : r.results[0].msg);
     if (r.results[0].ok) dropTasks([btn.dataset.recycle]);
   } else if (btn.dataset.del) {
     const ok1 = await uiConfirm({ title: "确认删除？", body: "将该目录移入系统回收站（可在回收站还原）。\n\n" + btn.dataset.del, danger: true });
     if (!ok1) return;
-    const r = await post("/api/delete", { tasks: [{ path: btn.dataset.del, app: "" }] });
+    let r;
+    try { r = await post("/api/delete", { tasks: [{ path: btn.dataset.del, app: "" }] }); }
+    catch (e) { toast("删除请求失败：" + e.message); return; }
     toast(r.results[0].ok ? `已移入回收站（${fmtMs(r.total_ms)}）` : r.results[0].msg);
     dropTasks(r.results.filter(x => x.ok).map(x => x.path));
   }
@@ -334,6 +342,12 @@ $("#btnDeleteSel").addEventListener("click", async () => {
   bd.disabled = true; bd.textContent = "⏳ 删除中…";
   let r;
   try { r = await post("/api/delete", { tasks }); }
+  catch (e) {
+    bd.disabled = false; bd.textContent = "❌ 删除(回收站)";
+    showResult("删除请求失败", "服务端无响应或超时：\n" + e.message +
+      "\n\n常见原因：服务由受管会话启动时被安全沙箱挂起删除。请关闭服务窗口后用「启动-AI任务管家.bat」重启，再试。");
+    return;
+  }
   finally { bd.disabled = false; bd.textContent = "❌ 删除(回收站)"; }
   const okN = r.results.filter(x => x.ok).length;
   showResult(`已移入回收站：${okN}/${tasks.length} · 用时 ${r.total_ms}ms`,
@@ -552,6 +566,10 @@ $("#btnCleanSel").addEventListener("click", async () => {
   let r;
   try {
     r = await post("/api/delete", { tasks: sel.map(i => ({ path: i.path, app: "__cache__", level: i.level })) });
+  } catch (e) {
+    bd.disabled = false; bd.textContent = "🧹 清理所选";
+    showResult("清理请求失败", "服务端无响应或超时：\n" + e.message + "\n\n请通过「启动-AI任务管家.bat」重启服务后再试。");
+    return;
   } finally { bd.disabled = false; bd.textContent = "🧹 清理所选"; }
   const okN = r.results.filter(x => x.ok).length;
   showResult(`已清理 ${okN}/${sel.length} 项 · 释放约 ${fmtSize(size)} · 用时 ${r.total_ms}ms`,
