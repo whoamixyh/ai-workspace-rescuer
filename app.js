@@ -10,6 +10,7 @@ let filter = "all", keyword = "";
 let cfilter = "all", ckeyword = "";
 const selected = new Set();
 const selCache = new Set();
+const unlockedDel = new Set();   // 本轮已解锁的工作区外目录（path小写）：解锁≠删除，需再点❌
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -141,8 +142,11 @@ function renderList() {
         (prot ? ` <span class="badge shield">🛡️工作区外</span>` : "") +
         (untitled ? ` <span class="badge untitled">无标题</span>` : "") +
         (t.title_src && !untitled ? ` <span class="badge src">${t.title_src}</span>` : "");
+      const isUnlocked = prot && unlockedDel.has(t.path.toLowerCase());
       const delBtns = prot
-        ? `<button class="lockbtn" data-unlock='${esc(JSON.stringify({ path: t.path, app: t.app, title: t.title, size: t.size, files: t.files, strong: t.strong_project }))}' title="该目录在 AI 软件工作区之外，疑似你的自有项目；如需删除须单独解锁">🔒</button>`
+        ? (isUnlocked
+            ? `<button class="danger" data-del-ext='${esc(JSON.stringify({ path: t.path, app: t.app, title: t.title }))}' title="已解锁：点击才会真正删除（移入系统回收站，可还原）">❌</button>`
+            : `<button class="lockbtn" data-unlock='${esc(JSON.stringify({ path: t.path, app: t.app, title: t.title, size: t.size, files: t.files, strong: t.strong_project }))}' title="该目录在 AI 软件工作区之外，疑似你的自有项目。点击仅解锁，不会删除">🔒</button>`)
         : (["deleted_residual", "orphan"].includes(t.status)
           ? `<button class="danger" data-recycle="${esc(t.path)}" title="移入回收区（可还原）">🗑️</button>
              <button class="danger" data-del="${esc(t.path)}" title="删除（移入系统回收站，可还原）">❌</button>`
@@ -189,6 +193,7 @@ function poll() {
       if (st.error) { toast("扫描出错: " + st.error); return; }
       DATA = await api("/api/result");
       selected.clear();
+      unlockedDel.clear();
       render();
       toast(`扫描完成，共 ${DATA.tasks.length} 个任务`);
     } catch (e) { poll(); }
@@ -232,7 +237,29 @@ $("#list").addEventListener("click", async e => {
     btn.disabled = false; btn.textContent = "📦";
   } else if (btn.dataset.unlock) {
     const t = JSON.parse(btn.dataset.unlock);
-    await unlockDelete(t, p => dropTasks(p));
+    const warn = t.strong
+      ? "🔴 该目录具有「正经项目」特征（.git / src / node_modules 或体积很大），请三思！"
+      : "该目录可能是你的自有项目，删除前建议先「📦 备份」。";
+    const ok = await uiConfirm({
+      title: "🔓 解锁删除按钮",
+      body: `这只是解锁，不会删除任何东西。\n\n任务：${t.title || "(无标题)"}\n路径：${t.path}\n体积：${fmtSize(t.size)} · ${t.files ?? "-"} 个文件\n\n${warn}\n\n解锁后该行会出现 ❌ 按钮，点击 ❌ 才会移入回收站（仍可还原）。`,
+    });
+    if (!ok) return;
+    unlockedDel.add(t.path.toLowerCase());
+    renderList();
+    toast("已解锁，再点该行的 ❌ 才会删除");
+  } else if (btn.dataset.delExt) {
+    const t = JSON.parse(btn.dataset.delExt);
+    const ok = await uiConfirm({
+      title: "⚠️ 确认删除「工作区外」目录？",
+      body: `最后确认！这不是软件的残留，而是工作区之外的目录。\n\n任务：${t.title || "(无标题)"}\n路径：${t.path}\n\n确认移入系统回收站？（回收站仍可还原）`,
+      danger: true,
+    });
+    if (!ok) return;
+    const r = await post("/api/delete", { tasks: [{ path: t.path, app: t.app }], allow_external: true });
+    const one = r.results[0];
+    toast(one.ok ? `已移入回收站（${fmtMs(r.total_ms)}）` : one.msg);
+    if (one.ok) { unlockedDel.delete(t.path.toLowerCase()); dropTasks([t.path]); }
   } else if (btn.dataset.recycle) {
     const ok = await uiConfirm({ title: "移入回收区", body: "将该目录移入「AI任务回收区」（不删除，可还原）？\n\n" + btn.dataset.recycle });
     if (!ok) return;
@@ -247,25 +274,6 @@ $("#list").addEventListener("click", async e => {
     dropTasks(r.results.filter(x => x.ok).map(x => x.path));
   }
 });
-
-/* 自有项目解锁删除：强警示 + 显示项目大小/文件数，确认后才发 allow_external */
-async function unlockDelete(t, onDone) {
-  const warn = t.strong
-    ? `🔴 该目录具有「正经项目」特征（如 .git / src / node_modules 或体积很大），删除风险极高！\n\n`
-    : "";
-  const ok1 = await uiConfirm({
-    title: "⚠️ 这是软件工作区之外的目录",
-    body: warn + `AI 软件的"对话已删除"不代表这个文件夹可以删——它很可能是你自己的项目。\n\n` +
-      `任务：${t.title || "(无标题)"}\n路径：${t.path}\n体积：${fmtSize(t.size)} · ${t.files ?? "-"} 个文件\n\n` +
-      `确认要把它移入系统回收站？（回收站仍可还原）`,
-    danger: true,
-  });
-  if (!ok1) return;
-  const r = await post("/api/delete", { tasks: [{ path: t.path, app: t.app }], allow_external: true });
-  const one = r.results[0];
-  toast(one.ok ? `已移入回收站（${fmtMs(r.total_ms)}）` : one.msg);
-  if (one.ok) onDone([t.path]);
-}
 
 /* 自绘确认框 —— 替代原生 confirm/prompt（内置 Webview 会屏蔽原生弹窗） */
 function uiConfirm({ title, body, word, danger }) {
